@@ -155,7 +155,26 @@
 
 ## 6. 角速度环
 
-对照 `src/modules/mc_rate_control`。角速度误差到力矩。
+对照：
+
+- `src/lib/rate_control/rate_control.hpp`
+- `src/lib/rate_control/rate_control.cpp`（`update`：转速误差到机体力矩）
+- `src/modules/mc_rate_control/MulticopterRateControl.cpp`（调用 `RateControl::update`，再发布力矩和推力）
+
+保住的行为：
+
+- 转速误差是目标转速减当前转速，三轴分开
+- 力矩 = 比例 × 误差 + 已存积分 − 微分 × 角加速度 + 前馈 × 目标转速
+- 积分在写出本拍力矩之后才累加，所以本拍用的是上一拍留下的积分。累加值夹在 `setIntegratorLimit` 里。默认上限是 0
+- `landed` 为真时不累加积分
+- 测试编成可执行文件 `rate_control`
+
+先放下：
+
+- 分配器饱和时停止积分、大误差时缩小积分、`getRateControlStatus`
+- `mc_rate_control` 模块本身：特技杆、增益压缩、偏航力矩低通、发布 `vehicle_torque_setpoint` 和 `vehicle_thrust_setpoint`
+- 接口用 `float` 数组。上游用 `matrix::Vector3f`
+- 上游把 `RateControl` 编成静态库，用 gtest。这里编成带主机 `main` 的可执行文件
 
 ## 7. Quad-X 混控
 
