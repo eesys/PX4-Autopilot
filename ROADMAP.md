@@ -131,7 +131,27 @@
 
 ## 5. 姿态环
 
-对照 `src/modules/mc_att_control/AttitudeControl/AttitudeControl.hpp`。四元数误差到机体角速度设定，先只留比例项。动笔前读 `docs/en/concept/navigation_terminology.md`。
+对照：
+
+- `src/modules/mc_att_control/AttitudeControl/AttitudeControl.hpp`
+- `src/modules/mc_att_control/AttitudeControl/AttitudeControl.cpp`（`update`：四元数误差到机体角速度设定）
+- `docs/en/concept/navigation_terminology.md`（NED、FRD、航向）
+
+保住的行为：
+
+- `setAttitudeSetpoint` 保存长度归一后的目标四元数。长度小于 `1e-3` 或不是有限数时返回 false，沿用上一份
+- `update` 先把目标里的偏航误差乘上 `yaw_weight`（0 到 1），再算从当前姿态到这个目标的误差四元数
+- 误差取实部非负的那个代表（`q` 和 `-q` 给出同一个目标转速），乘 2 得到转轴方向的误差，再逐轴乘比例增益
+- 输出按 `setRateLimit` 限制。三个数是机体 FRD 的滚转、俯仰、偏航目标转速
+- `yaw_weight` 大于 `1e-4` 时，存下来的偏航增益再除以这个权重，所以纯偏航时输出仍约等于「偏航角 × 传入的增益」
+- 测试编成可执行文件 `attitude_control`
+
+先放下：
+
+- 二阶参考模型、`yawspeed_setpoint` 前馈、`adaptAttitudeSetpoint`
+- `AttitudeControlMath.hpp`、`mc_att_control` 模块本身（摇杆、参数、`WorkItem`、发布 `vehicle_rates_setpoint`）
+- 接口用 `float` 数组。上游用 `matrix::Quatf` 和 `matrix::Vector3f`，`src/lib/matrix` 还没进这棵树
+- 上游把 `AttitudeControl` 编成静态库，用 gtest。这里编成带主机 `main` 的可执行文件
 
 ## 6. 角速度环
 
