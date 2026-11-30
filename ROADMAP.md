@@ -178,7 +178,27 @@
 
 ## 7. Quad-X 混控
 
-对照 `src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp`。四个电机。纯滚转力矩让对角电机反向。
+对照：
+
+- `src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp`（多旋翼把螺旋桨交给 `ActuatorEffectivenessRotors`）
+- `src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.cpp`（`computeEffectivenessMatrix`：位置叉乘推力轴，再减去桨的偏航力矩）
+- `ActuatorEffectivenessRotorsTest.cpp` 里的 `QuadrotorX` 几何
+
+保住的行为：
+
+- 四个电机，顺序是前右、后左、前左、后右。位置是 FRD 的 `(±1, ±1, 0)`，推力轴朝上 `(0, 0, -1)`，偏航力矩系数是 `±0.05`
+- 效力矩阵每一列是该电机产生的滚转、俯仰、偏航力矩和三轴拉力
+- `allocate` 把滚转、俯仰、偏航和机体 Z 拉力摊到四个电机上。这四行互相垂直，所以一项需求不带动另一项
+- 纯滚转力矩让每条对角线上的两个电机一正一负，四个电机之和为 0
+- 向上的拉力（机体 Z 为 -1）让四个电机同为 0.25
+- 测试编成可执行文件 `actuator_effectiveness_rotors`
+
+先放下：
+
+- `ActuatorEffectivenessMultirotor` 类、其它机型、倾转、参数
+- 顺序去饱和、电机上下限、不可反转的桨、控制分配模块和 `actuator_motors` 发布
+- 接口用 `float` 数组。上游用 `matrix::Matrix` 和 `Geometry`
+- 上游编成库并用 gtest。这里编成带主机 `main` 的可执行文件
 
 ## 8. 最小 commander
 
