@@ -202,7 +202,31 @@
 
 ## 8. 最小 commander
 
-对照 `src/modules/commander/Commander.hpp` 的 `isArmed()`。两态：上锁、解锁。上锁时电机指令为 0。
+对照：
+
+- `src/modules/commander/Commander.hpp`（`isArmed`）
+- `src/modules/commander/Commander.cpp`（构造时写成 `ARMING_STATE_DISARMED`，`arm` 写成 `ARMING_STATE_ARMED`，`disarm` 写回上锁，`updateControlMode` 把 `flag_armed` 设成 `isArmed()`）
+- `src/lib/mixer_module/mixer_module.cpp`（`output_limit_calc`：没解锁时输出用各通道的上锁值）
+- `src/modules/control_allocator/ControlAllocator.cpp`（发布 `actuator_motors`，空着的槽写成 `NaN`）
+
+保住的行为：
+
+- `Commander` 构造出来是上锁。`arming_state` 是 `ARMING_STATE_DISARMED`，`isArmed()` 为 false
+- `isArmed()` 就是 `arming_state == ARMING_STATE_ARMED`
+- `arm()` 切到解锁，`disarm()` 切回上锁。两次都会发布 `vehicle_status`，并把 `vehicle_control_mode.flag_armed` 设成 `isArmed()`
+- `publishMotors` 收到四个 Quad-X 指令。上锁时这四个数写成 0。解锁时原样写入 `actuator_motors` 的前四个槽。其余八个槽是 `NaN`
+- 测试编成可执行文件 `commander`
+
+先放下：
+
+- `isArmed`、`arm`、`disarm` 在上游是私有的。`arm` 先做预检，油门不在安全位置或健康检查不过就拒绝。`disarm` 在空中默认拒绝，并返回 `transition_result_t`
+- 没有上锁原因、`actuator_armed`、飞行模式、失效保护、回家点
+- `flag_control_attitude_enabled`、`flag_control_rates_enabled`、`flag_control_allocation_enabled` 保持 false。上游按导航状态填写
+- 没有 `hrt`，`timestamp` 保持 0
+- 电机闸门写在 `Commander::publishMotors`。上游由 `control_allocator` 发布混控结果，停着的槽是 `NaN`；`MixingOutput` 在 `actuator_armed.armed` 为假时改用各通道的上锁值，那个数来自参数
+- `Commander` 不是 `ModuleBase`，没有自己的循环
+- 上游把 commander 编成静态库。这里编成带主机 `main` 的可执行文件
+- `src/modules/CMakeLists.txt` 只为了走进 commander
 
 ## 9. 闭环验收
 

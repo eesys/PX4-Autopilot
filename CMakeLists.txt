@@ -20,7 +20,7 @@ add_subdirectory(platforms)
 # Debt: main builds src from the board cmake.
 add_subdirectory(src)
 
-# Debt: main calls include(CTest) only when CMAKE_TESTING is on, and does not add_test this module.
+# Debt: main calls include(CTest) only when CMAKE_TESTING is on, and does not add_test these modules.
 include(CTest)
 if(BUILD_TESTING)
 	add_test(NAME uorb_tests COMMAND uorb_tests)
@@ -29,4 +29,5 @@ if(BUILD_TESTING)
 	add_test(NAME attitude_control COMMAND attitude_control)
 	add_test(NAME rate_control COMMAND rate_control)
 	add_test(NAME actuator_effectiveness_rotors COMMAND actuator_effectiveness_rotors)
+	add_test(NAME commander COMMAND commander)
 endif()
