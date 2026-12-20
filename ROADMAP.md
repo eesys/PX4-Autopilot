@@ -230,6 +230,31 @@
 
 ## 9. 闭环验收
 
-初始有滚转倾角，姿态设定是水平。若干秒后倾角和角速度回到附近。到这里第一阶段结束。
+对照：
+
+- `src/modules/mc_att_control/mc_att_control_main.cpp`（`Run`：姿态控制打开时，用 `vehicle_attitude_setpoint` 设目标，`AttitudeControl::update` 后发布 `vehicle_rates_setpoint`，并带上 `thrust_body`）
+- `src/modules/mc_rate_control/MulticopterRateControl.cpp`（`Run`：角速度控制打开时，`RateControl::update` 后发布 `vehicle_torque_setpoint` 和 `vehicle_thrust_setpoint`）
+- `src/modules/simulation/simulator_sih/sih.cpp`（`integrate`：机体吃上一拍的拧力和拉力）
+
+保住的行为：
+
+- `MulticopterAttitudeControl`、`MulticopterRateControl`、`Sih` 都是 `WorkItem`
+- 登记顺序是机体、姿态环、角速度环。同一拍里机体先用上一拍留下的拧力积分，再发布姿态和转速；姿态环和角速度环随后发布这一拍的新指令
+- `flag_control_attitude_enabled` 为假时，姿态环不发布。为真时，把当前姿态相对目标的误差写成 `vehicle_rates_setpoint`，并把姿态设定里的 `thrust_body` 抄进去
+- `flag_control_rates_enabled` 为假时，角速度环不发布。为真时，把转速误差写成 `vehicle_torque_setpoint`，并把 `thrust_body` 写成 `vehicle_thrust_setpoint`
+- 滚转、俯仰的姿态增益是 4，偏航是 2，转速上限是 3、3、1 rad/s。角速度环的比例增益是 4、4、2，积分和微分是 0
+- 初始滚转 0.4 rad，目标四元数是水平 `(1, 0, 0, 0)`。`dt` 是 0.01 秒，4 秒后机腹轴和地理向下的夹角小于 0.02 rad，三轴转速的绝对值小于 0.02 rad/s
+- 这项检查在 `simulator_sih` 里，排在原来的开环测试之后
+
+先放下：
+
+- 增益和转速上限写死。上游从 `MC_ROLL_P`、`MC_ROLLRATE_P` 这类参数读
+- 不读摇杆，不自己生成姿态设定。没有参考模型、偏航前馈、增益压缩、偏航力矩低通、电池缩放
+- 角加速度当成 0。上游用 `vehicle_angular_velocity.xyz_derivative`。积分增益是 0，所以落不落地不影响这条回路
+- 混控和上锁闸门不在这条回路里。机体仍积分 `vehicle_torque_setpoint` 和 `vehicle_thrust_setpoint`。上游的 SIH 读 `actuator_outputs`
+- 没有重力。拉力只改速度，不把歪着的飞机往侧面推
+- `flag_armed` 和 `flag_control_allocation_enabled` 这一轮没有模块去读
+- 两个控制模块不是 `ModuleBase`，`Run` 带 `dt`，没有 `SubscriptionCallback`。它们编进 `simulator_sih`，不是各自的静态库
+- `set_attitude` 只给测试设初始滚转。上游 SIH 没有这个入口
 
 第一阶段到此为止。位置环、EKF2、摇杆、参数、NuttX、驱动、Gazebo 锁步，以及前面各步先放下的部分，继续按同样的方式补回，直到源码与 `main` 完全一致。

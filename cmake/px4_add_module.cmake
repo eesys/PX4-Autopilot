@@ -8,11 +8,13 @@ function(px4_add_module)
 	target_include_directories(${PX4_MAIN} PRIVATE
 		${CMAKE_SOURCE_DIR}/platforms/common
 		${CMAKE_SOURCE_DIR}/platforms/common/include
+		${CMAKE_SOURCE_DIR}/src
 		${CMAKE_BINARY_DIR}
 	)
 	# Debt: main gets these includes from px4_add_common_flags.
 	# Topic headers are generated at ${CMAKE_BINARY_DIR}/uORB/topics.
 	# WorkItem lives under platforms/common/include.
+	# src/ is on the path so modules can include <lib/rate_control/rate_control.hpp>.
 	if(TARGET uorb_headers)
 		add_dependencies(${PX4_MAIN} uorb_headers)
 	endif()

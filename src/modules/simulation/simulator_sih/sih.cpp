@@ -1,6 +1,11 @@
 #include "sih.hpp"
 
+#include "../../mc_att_control/mc_att_control.hpp"
+#include "../../mc_rate_control/MulticopterRateControl.hpp"
+
 #include <px4_platform_common/px4_work_queue/WorkQueue.hpp>
+#include <uORB/topics/vehicle_attitude_setpoint.h>
+#include <uORB/topics/vehicle_control_mode.h>
 
 #include <cassert>
 #include <cmath>
@@ -161,10 +166,84 @@ void test_constant_roll_torque_increases_rate() {
   assert(sih.velocity_ned()[2] < 0.f);
 }
 
+// Angle between body +Z and NED down. Level is 0.
+float tilt_angle(const float q[4]) {
+  const float down = q[0] * q[0] - q[1] * q[1] - q[2] * q[2] + q[3] * q[3];
+  const float clamped = std::fmin(1.f, std::fmax(-1.f, down));
+  return std::acos(clamped);
+}
+
+void test_roll_returns_to_level() {
+  Sih sih;
+  const float half = 0.2f;
+  const float rolled[4] = {std::cos(half), std::sin(half), 0.f, 0.f};
+  sih.set_attitude(rolled);
+  assert(tilt_angle(rolled) > 0.3f);
+
+  MulticopterAttitudeControl attitude;
+  MulticopterRateControl rate;
+
+  px4::WorkQueue queue;
+  queue.Add(&sih);
+  queue.Add(&attitude);
+  queue.Add(&rate);
+
+  uORB::Publication<vehicle_control_mode_s> mode_pub;
+  vehicle_control_mode_s mode{};
+  mode.flag_armed = true;
+  mode.flag_control_attitude_enabled = true;
+  mode.flag_control_rates_enabled = true;
+  mode.flag_control_allocation_enabled = true;
+  assert(mode_pub.publish(mode));
+
+  uORB::Publication<vehicle_attitude_setpoint_s> attitude_sp_pub;
+  vehicle_attitude_setpoint_s attitude_sp{};
+  attitude_sp.q_d[0] = 1.f;
+  attitude_sp.thrust_body[2] = -0.5f;
+  assert(attitude_sp_pub.publish(attitude_sp));
+
+  // Drop the torque and thrust left by the open-loop test.
+  uORB::Publication<vehicle_torque_setpoint_s> torque_pub;
+  vehicle_torque_setpoint_s torque{};
+  assert(torque_pub.publish(torque));
+
+  uORB::Publication<vehicle_thrust_setpoint_s> thrust_pub;
+  vehicle_thrust_setpoint_s thrust{};
+  assert(thrust_pub.publish(thrust));
+
+  const float dt = 0.01f;
+  const int steps = 400;
+
+  for (int i = 0; i < steps; i++) {
+    queue.Run(dt);
+  }
+
+  uORB::Subscription<vehicle_attitude_s> attitude_sub;
+  uORB::Subscription<vehicle_angular_velocity_s> rate_sub;
+  vehicle_attitude_s attitude_msg{};
+  vehicle_angular_velocity_s rate_msg{};
+  assert(attitude_sub.copy(attitude_msg));
+  assert(rate_sub.copy(rate_msg));
+
+  const float tilt = tilt_angle(attitude_msg.q);
+
+  if (!(tilt < 0.02f) || std::fabs(rate_msg.xyz[0]) >= 0.02f || std::fabs(rate_msg.xyz[1]) >= 0.02f ||
+      std::fabs(rate_msg.xyz[2]) >= 0.02f) {
+    std::printf("tilt %g rates %g %g %g\n", static_cast<double>(tilt), static_cast<double>(rate_msg.xyz[0]),
+                static_cast<double>(rate_msg.xyz[1]), static_cast<double>(rate_msg.xyz[2]));
+  }
+
+  assert(tilt < 0.02f);
+  assert(std::fabs(rate_msg.xyz[0]) < 0.02f);
+  assert(std::fabs(rate_msg.xyz[1]) < 0.02f);
+  assert(std::fabs(rate_msg.xyz[2]) < 0.02f);
+}
+
 } // namespace
 
 int main() {
   test_constant_roll_torque_increases_rate();
+  test_roll_returns_to_level();
   std::puts("PASS");
   return 0;
 }

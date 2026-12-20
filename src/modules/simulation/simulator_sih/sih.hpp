@@ -18,6 +18,14 @@ public:
   // NED velocity from integrating thrust. Not a uORB topic in this step.
   const float *velocity_ned() const { return _v_ned; }
 
+  // Test hook for the closed loop. main's Sih starts from its own state.
+  void set_attitude(const float q[4]) {
+    _q[0] = q[0];
+    _q[1] = q[1];
+    _q[2] = q[2];
+    _q[3] = q[3];
+  }
+
 private:
   void Run(float dt) override;
   void integrate(float dt);
